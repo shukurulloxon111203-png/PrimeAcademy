@@ -1,21 +1,43 @@
-# PrimeAcademy
+# PrimeAcademy CRM
 
-A responsive Uzbek-language landing page starter for PrimeAcademy, built with React and Vite.
+PrimeAcademy — o'quv markazini boshqarish tizimi. Railway uchun Node.js 22 va o'rnatilgan SQLite (`node:sqlite`) asosida ishlaydi. Tashqi npm kutubxonalarini o'rnatish talab qilinmaydi.
 
-## Run locally
+## Mavjud modullar
 
-1. Install Node.js (18+ recommended).
-2. In this project folder run `npm install`.
-3. Run `npm run dev` to start the development server.
-4. Run `npm run build` to create the production build.
+- Bosh sahifa va asosiy ko'rsatkichlar
+- O'quvchilar, guruhlar, kurslar va o'qituvchilar
+- Davomatni belgilash va ota-onalarga Telegram xabarlari
+- Oylik to'lovlar, qarzdorlar va eslatmalar
+- Hisobotlar, Excel/CSV import va JSON zaxira nusxasi
+- Administrator login/paroli va filial sozlamalari
 
-## Deploy
-Railway can deploy this repository using its Node.js build detection. Build command: `npm run build`. Start command for a static Vite app may require a static-serving configuration; the simplest Railway setup is to use a static site service or add a serving script/config as a later step.
+## Mahalliy ishga tushirish
 
-## Current starter features
-- Responsive landing page
-- Course category cards
-- About and contact sections
-- Uzbek-language interface
+Talab: Node.js **22.13 yoki undan yuqori**.
 
-Backend, user accounts, enrollment, course lessons, quizzes, and admin panel are not implemented yet.
+```bash
+npm start
+```
+
+Dastur odatda `http://localhost:8080` manzilida ochiladi. Portni `PORT` muhit o'zgaruvchisi bilan almashtirish mumkin.
+
+## Railway deploy
+
+1. Ushbu arxivni oching va loyiha fayllarini GitHub repository ildiziga (root) yuklang.
+2. Railway’da shu GitHub repository bilan bog'langan Node.js servisidan foydalaning.
+3. Servisga Railway Volume biriktiring va **Mount Path** qiymatini `/data` qilib belgilang.
+4. Railway deploy jarayonini bajaring. Start komandasi `npm start` (`node --disable-warning=ExperimentalWarning server.js`).
+
+Ilova ma'lumotlar bazasini `RAILWAY_VOLUME_MOUNT_PATH` orqali aniqlangan papkada, Railway Volume `/data` ga ulangan bo'lsa `/data/prime.db` faylida saqlaydi. Railway Volume bo'lmasa, ma'lumotlar doimiy saqlanishi kafolatlanmaydi.
+
+## Muhim texnik izohlar
+
+- Ishlayotgan production interfeysi `server.js` ichidagi ichki `ASSETS` obyektidan uzatiladi. Dizayn yangilanishi shu frontend uslublariga qo'shilgan; API, SQLite jadvallari va biznes mantiqi o'zgartirilmagan.
+- Node.js `node:sqlite` moduli ishlatiladi; shu sababli Node.js 22.13+ talab qilinadi.
+- Telegram bot tokeni administrator Sozlamalari orqali kiritiladi va SQLite bazasida saqlanadi. Tokenni GitHub'ga yoki ochiq fayllarga yozmang.
+- Zaxira nusxasini muntazam ravishda Sozlamalar bo'limidan JSON formatida yuklab oling. Volume doimiy disk bo'lsa ham, alohida backup zarur.
+- `.db`, `.env`, `node_modules` va mahalliy ma'lumotlar GitHub'ga yuklanmasligi kerak.
+
+## Dizayn yangilanishi
+
+PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo aksentlar, yaxshilangan kartalar, jadvallar, formalar va mobil navigatsiya. Barcha interfeys matnlari o'zbek lotin yozuvida qoladi.

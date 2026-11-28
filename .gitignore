@@ -1,2 +1,9 @@
-node_modules
-dist
+node_modules/
+dist/
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+.DS_Store

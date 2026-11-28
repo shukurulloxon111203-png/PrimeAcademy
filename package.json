@@ -1,7 +1,7 @@
 {
   "name": "primeacademy-crm",
   "version": "1.0.0",
-  "description": "PrimeAcademy o'quv markazi boshqaruv tizimi: davomat, to'lovlar, qarzdorlar, hisobot, Telegram orqali ota-onalarga xabar",
+  "description": "PrimeAcademy CRM: davomat, to'lovlar, o'quvchilar, guruhlar, hisobotlar va Telegram xabarlari",
   "main": "server.js",
   "private": true,
   "scripts": {
