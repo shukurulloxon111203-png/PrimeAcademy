@@ -943,3 +943,48 @@ server.listen(PORT, () => {
   if (!process.env.RAILWAY_VOLUME_MOUNT_PATH && process.env.RAILWAY_ENVIRONMENT) console.warn('DIQQAT: Railway Volume ulanmagan — qayta deployda ma\'lumotlar o\'chadi!');
   startTelegram();
 });
+
+
+// Slightly darker, saturated blue sidebar matching the approved design sample.
+// Presentation-only CSS override: application routes, APIs, and database logic are unchanged.
+ASSETS['style.css'] += String.raw`
+/* PrimeAcademy Blue Contrast Sidebar — visual-only refinement. */
+:root{--bg:#eef4fd}
+.side{
+  background:linear-gradient(155deg,#174a90 0%,#1557a4 54%,#0e68b5 100%);
+  border-right:1px solid #0e478b;
+  box-shadow:5px 0 24px rgba(17,65,125,.14);
+}
+.side .brand{
+  color:#f8fbff;
+  border-bottom:1px solid rgba(226,240,255,.22);
+}
+.side .brand img{
+  box-shadow:0 6px 18px rgba(0,153,255,.36);
+}
+.side .nav a{
+  color:#dceaff;
+  border:1px solid transparent;
+  font-weight:650;
+}
+.side .nav a svg{color:#d5e8ff;opacity:1}
+.side .nav a:hover{
+  background:rgba(255,255,255,.12);
+  border-color:rgba(255,255,255,.10);
+  color:#fff;
+  transform:translateX(2px);
+}
+.side .nav a:hover svg{color:#fff}
+.side .nav a.on{
+  background:linear-gradient(105deg,#0865ed 0%,#087cff 58%,#078ce9 100%);
+  border-color:rgba(255,255,255,.16);
+  color:#fff;
+  box-shadow:0 8px 20px rgba(0,64,170,.30),inset 0 1px 0 rgba(255,255,255,.12);
+}
+.side .nav a.on svg{color:#fff}
+.side .nav a.on:before{background:#7fdcff}
+.side #logout1{border-top:1px solid rgba(226,240,255,.22)}
+@media (max-width:820px){
+  .bottom a.on{color:#0877ed}
+}
+`;

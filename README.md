@@ -41,3 +41,11 @@ Ilova ma'lumotlar bazasini `RAILWAY_VOLUME_MOUNT_PATH` orqali aniqlangan papkada
 ## Dizayn yangilanishi
 
 PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo aksentlar, yaxshilangan kartalar, jadvallar, formalar va mobil navigatsiya. Barcha interfeys matnlari o'zbek lotin yozuvida qoladi.
+
+
+### Dizayn yangilanishi — Blue Dark v3
+
+- Chap navigatsiya paneli o‘rtacha to‘q ko‘k gradientga o‘tkazildi.
+- Faol menyu yorqin ko‘k gradient bilan ajratildi.
+- Asosiy ish maydoni och ko‘kimtir fon va oq kartalarda saqlandi.
+- Mavjud CRM funksiyalari, API va SQLite ma’lumotlar bazasi mantiqi o‘zgartirilmadi.
