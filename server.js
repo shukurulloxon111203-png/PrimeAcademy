@@ -314,6 +314,50 @@ table.t tr:hover td{background:#fafbfe}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 `;
 
+// PrimeAcademy Bright Navigation — visual-only sidebar refresh.
+ASSETS['style.css'] += String.raw`
+:root{--bg:#f5f9ff}
+.side{
+  background:linear-gradient(155deg,#ffffff 0%,#f4f8ff 48%,#eaf3ff 100%);
+  border-right:1px solid #dce8f7;
+  box-shadow:4px 0 22px rgba(48,91,145,.055);
+}
+.side .brand{
+  color:#17385f;
+  border-bottom:1px solid #dce8f7;
+}
+.side .brand img{
+  box-shadow:0 6px 16px rgba(45,117,235,.24);
+}
+.side .nav a{
+  color:#49617e;
+  border:1px solid transparent;
+  font-weight:650;
+}
+.side .nav a svg{color:#6a86a7;opacity:1}
+.side .nav a:hover{
+  background:#e7f1ff;
+  border-color:#d7e8ff;
+  color:#174f91;
+  transform:translateX(2px);
+}
+.side .nav a:hover svg{color:#2674dc}
+.side .nav a.on{
+  background:linear-gradient(105deg,#3478f6 0%,#168fe8 55%,#11add6 100%);
+  border-color:rgba(255,255,255,.55);
+  color:#fff;
+  box-shadow:0 7px 18px rgba(36,119,226,.23);
+}
+.side .nav a.on svg{color:#fff}
+.side .nav a.on:before{background:#ffd36b}
+.side #logout1{
+  border-top:1px solid #d8e5f4;
+}
+@media (max-width:820px){
+  .bottom a.on{color:#2674e8}
+}
+`;
+
 // ---------- yordamchilar ----------
 const q = (sql, ...a) => db.prepare(sql).all(...a);
 const q1 = (sql, ...a) => db.prepare(sql).get(...a);
