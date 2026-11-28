@@ -1,1 +1,107 @@
+name: PrimeAcademy ZIP Import
 
+'on':
+  push:
+    branches:
+      - main
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-zip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract uploaded ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="$(ls -t ./*.zip 2>/dev/null | head -n 1)"
+          test -n "$ZIP" || { echo "ZIP not found"; exit 1; }
+
+          python3 - "$ZIP" <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import tempfile, shutil, stat, sys
+
+          archive = Path(sys.argv[1])
+          root = Path.cwd()
+
+          with ZipFile(archive) as z:
+              items = [i for i in z.infolist() if not i.is_dir()]
+              if not items:
+                  raise SystemExit("ZIP is empty")
+
+              paths = [
+                  PurePosixPath(i.filename.replace("\\", "/"))
+                  for i in items
+              ]
+
+              tops = {p.parts[0] for p in paths if p.parts}
+              wrapper = (
+                  next(iter(tops))
+                  if len(tops) == 1
+                  and all(len(p.parts) > 1 for p in paths)
+                  else None
+              )
+
+              with tempfile.TemporaryDirectory() as td:
+                  temp = Path(td).resolve()
+
+                  for info, original in zip(items, paths):
+                      parts = list(original.parts)
+
+                      if wrapper:
+                          parts = parts[1:]
+
+                      if (
+                          not parts
+                          or original.is_absolute()
+                          or ".." in parts
+                          or parts[0] in {".git", ".github", "__MACOSX"}
+                          or stat.S_ISLNK(info.external_attr >> 16)
+                      ):
+                          continue
+
+                      target = temp.joinpath(*parts).resolve()
+                      if temp not in target.parents:
+                          raise SystemExit("Unsafe ZIP path")
+
+                      target.parent.mkdir(parents=True, exist_ok=True)
+
+                      with z.open(info) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src, dst)
+
+                  for source in temp.rglob("*"):
+                      if source.is_file():
+                          destination = root / source.relative_to(temp)
+                          destination.parent.mkdir(
+                              parents=True, exist_ok=True
+                          )
+                          shutil.copy2(source, destination)
+
+          archive.unlink()
+          print("ZIP extracted successfully")
+          PY
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Import project from ZIP"
+            git push
+          fi
