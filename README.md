@@ -49,3 +49,10 @@ PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo akse
 - Faol menyu yorqin ko‘k gradient bilan ajratildi.
 - Asosiy ish maydoni och ko‘kimtir fon va oq kartalarda saqlandi.
 - Mavjud CRM funksiyalari, API va SQLite ma’lumotlar bazasi mantiqi o‘zgartirilmadi.
+
+### Dizayn yangilanishi — Bordo-Oltin (Prime brend)
+
+- Chap panel to'q bordo gradientga o'tkazildi, menyu yozuvlari va ikonkalar oltin rangda.
+- Panel tepasida PrimeAcademy gerbi (`/crest.png`), "PRIME ACADEMY" yozuvi va "Bilim kelajakka yo'l ochadi!" shiori.
+- Faol menyu oltin gradient bilan ajratiladi; asosiy tugmalar va "Tezkor amallar" kartasi bordo rangda.
+- API, SQLite bazasi va biznes mantiqi o'zgartirilmadi.
