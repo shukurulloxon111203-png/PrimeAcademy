@@ -56,3 +56,15 @@ PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo akse
 - Panel tepasida PrimeAcademy gerbi (`/crest.png`), "PRIME ACADEMY" yozuvi va "Bilim kelajakka yo'l ochadi!" shiori.
 - Faol menyu oltin gradient bilan ajratiladi; asosiy tugmalar va "Tezkor amallar" kartasi bordo rangda.
 - API, SQLite bazasi va biznes mantiqi o'zgartirilmadi.
+
+### O'qituvchi kabineti
+
+- Administrator **O'qituvchilar** bo'limida o'qituvchiga login va parol beradi. Loginni o'chirsa yoki "Faol" belgisini olib tashlasa, o'qituvchi tizimga kira olmaydi.
+- O'qituvchi o'sha kirish sahifasidan o'z logini bilan kiradi va faqat o'ziga biriktirilgan guruhlarni ko'radi:
+  - **Guruhlarim** — guruhlar, bugungi davomat holati va shu oy to'lamaganlar soni;
+  - **Davomat** — bugungi va oxirgi 7 kun davomatini belgilash (ota-onaga Telegram xabari bugungi sana uchun avvalgidek ketadi);
+  - **To'lov holati** — har bir o'quvchi uchun "To'lagan", "Qisman" yoki "To'lamagan" belgisi.
+- O'qituvchiga summalar, oylik daromad, qarzdorlik miqdori, hisobotlar, sozlamalar va boshqa guruhlar ko'rinmaydi. Cheklovlar serverda ham tekshiriladi.
+- Parol o'zgartirilsa, o'qituvchining eski sessiyasi avtomatik yopiladi.
+- Mavjud baza avtomatik yangilanadi (`teachers` jadvaliga `username`, `pass_hash` ustunlari qo'shiladi), eski ma'lumotlar saqlanadi.
+- Login urinishlari endi IP bilan birga login bo'yicha ham cheklanadi.

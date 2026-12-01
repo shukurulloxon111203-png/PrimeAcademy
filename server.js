@@ -391,6 +391,15 @@ function checkPass(p, stored) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// o'qituvchi kabineti: login ustunlari (mavjud bazaga xavfsiz qo'shiladi)
+{
+  const cols = q('PRAGMA table_info(teachers)').map(c => c.name);
+  if (!cols.includes('username')) run('ALTER TABLE teachers ADD COLUMN username TEXT');
+  if (!cols.includes('pass_hash')) run('ALTER TABLE teachers ADD COLUMN pass_hash TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_teacher_user ON teachers(username) WHERE username IS NOT NULL');
+}
+const teacherSig = h => crypto.createHash('sha256').update(String(h)).digest('hex').slice(0, 16);
+
 // birinchi ishga tushirish
 if (!getSetting('secret')) setSetting('secret', crypto.randomBytes(32).toString('hex'));
 if (!getSetting('admin_user')) {
@@ -415,6 +424,11 @@ function readToken(t) {
   if (s.length !== p[2].length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(p[2]))) return null;
   if (Number(p[1]) < Date.now()) return null;
   const user = Buffer.from(p[0], 'base64url').toString();
+  if (user.startsWith('teacher:')) {
+    const [, id, sig] = user.split(':');
+    const t = q1('SELECT id, name, pass_hash FROM teachers WHERE id=? AND active=1 AND username IS NOT NULL', int(id));
+    return t && t.pass_hash && teacherSig(t.pass_hash) === sig ? { teacher: true, id: t.id, name: t.name } : null;
+  }
   return user === getSetting('admin_user') ? user : null;
 }
 function cookies(req) {
@@ -675,7 +689,11 @@ function readBody(req, limit = 10 * 1024 * 1024) {
     req.on('end', () => resolve(Buffer.concat(chunks))); req.on('error', reject);
   });
 }
-async function json(req) { const b = await readBody(req, 1024 * 1024); if (!b.length) return {}; try { return JSON.parse(b.toString('utf8')); } catch { throw httpErr(400, 'Noto\'g\'ri JSON'); } }
+async function json(req) {
+  if (req._json !== undefined) return req._json;
+  const b = await readBody(req, 1024 * 1024); if (!b.length) return (req._json = {});
+  try { return (req._json = JSON.parse(b.toString('utf8'))); } catch { throw httpErr(400, 'Noto\'g\'ri JSON'); }
+}
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 function serveStatic(req, res, pathname) {
@@ -688,21 +706,29 @@ function serveStatic(req, res, pathname) {
 const routes = [];
 const route = (method, pattern, fn, open = false) => {
   const keys = []; const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '(\\d+)'; }) + '$');
-  routes.push({ method, re, keys, fn, open });
+  routes.push({ method, pattern, re, keys, fn, open });
 };
 
 route('POST', '/api/login', async (req, res) => {
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-  const t = loginTries.get(ip) || { n: 0, until: 0 };
-  if (t.until > Date.now()) throw httpErr(429, "Juda ko'p urinish. 5 daqiqadan keyin qayta urinib ko'ring.");
   const { username, password } = await json(req);
-  if (str(username) !== getSetting('admin_user') || !checkPass(password, getSetting('admin_pass'))) {
-    t.n++; if (t.n >= 8) { t.until = Date.now() + 5 * 60e3; t.n = 0; } loginTries.set(ip, t);
+  const uname = str(username, 50);
+  const keys = ['ip:' + ip, 'u:' + uname.toLowerCase()];
+  if (keys.some(k => ((loginTries.get(k) || {}).until || 0) > Date.now())) throw httpErr(429, "Juda ko'p urinish. 5 daqiqadan keyin qayta urinib ko'ring.");
+  let token = null;
+  if (uname && uname === getSetting('admin_user') && checkPass(password, getSetting('admin_pass'))) token = makeToken(uname);
+  else if (uname) {
+    const t = q1('SELECT id, pass_hash FROM teachers WHERE username=? AND active=1', uname.toLowerCase());
+    if (t && t.pass_hash && checkPass(password, t.pass_hash)) token = makeToken(`teacher:${t.id}:${teacherSig(t.pass_hash)}`);
+  }
+  if (!token) {
+    if (loginTries.size > 5000) loginTries.clear();
+    for (const k of keys) { const t = loginTries.get(k) || { n: 0, until: 0 }; t.n++; if (t.n >= 8) { t.until = Date.now() + 5 * 60e3; t.n = 0; } loginTries.set(k, t); }
     throw httpErr(401, "Login yoki parol noto'g'ri");
   }
-  loginTries.delete(ip);
+  keys.forEach(k => loginTries.delete(k));
   const secure = (req.headers['x-forwarded-proto'] || '').includes('https') ? '; Secure' : '';
-  send(res, 200, { ok: true }, { 'set-cookie': `pa_session=${makeToken(getSetting('admin_user'))}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 86400}${secure}` });
+  send(res, 200, { ok: true }, { 'set-cookie': `pa_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${30 * 86400}${secure}` });
 }, true);
 route('POST', '/api/logout', (req, res) => send(res, 200, { ok: true }, { 'set-cookie': 'pa_session=; HttpOnly; Path=/; Max-Age=0' }), true);
 route('GET', '/api/me', (req, res, ctx) => send(res, 200, {
@@ -716,7 +742,7 @@ route('GET', '/api/dashboard', (req, res, ctx) => send(res, 200, dashboard(ctx.q
 // ro'yxatlar
 route('GET', '/api/branches', (req, res) => send(res, 200, q(`SELECT b.*, (SELECT COUNT(*) FROM groups g WHERE g.branch_id=b.id AND g.active=1) groups FROM branches b ORDER BY name`)));
 route('GET', '/api/courses', (req, res) => send(res, 200, q(`SELECT c.*, (SELECT COUNT(*) FROM groups g WHERE g.course_id=c.id AND g.active=1) groups FROM courses c ORDER BY active DESC, name`)));
-route('GET', '/api/teachers', (req, res) => send(res, 200, q(`SELECT t.*, (SELECT COUNT(*) FROM groups g WHERE g.teacher_id=t.id AND g.active=1) groups FROM teachers t ORDER BY active DESC, name`)));
+route('GET', '/api/teachers', (req, res) => send(res, 200, q(`SELECT t.id, t.name, t.phone, t.active, t.username, (t.pass_hash IS NOT NULL) has_login, (SELECT COUNT(*) FROM groups g WHERE g.teacher_id=t.id AND g.active=1) groups FROM teachers t ORDER BY active DESC, name`)));
 route('GET', '/api/groups', (req, res) => send(res, 200, q(`SELECT g.*, c.name course_name, COALESCE(c.price,0) price, t.name teacher_name, b.name branch_name,
     (SELECT COUNT(*) FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.group_id=g.id AND e.active=1 AND s.active=1) students
   FROM groups g LEFT JOIN courses c ON c.id=g.course_id LEFT JOIN teachers t ON t.id=g.teacher_id LEFT JOIN branches b ON b.id=g.branch_id
@@ -904,6 +930,7 @@ route('GET', '/api/backup', (req, res) => {
   const data = {};
   for (const t of ['settings', 'branches', 'courses', 'teachers', 'groups', 'students', 'enrollments', 'attendance', 'payments']) data[t] = q(`SELECT * FROM ${t}`);
   data.settings = data.settings.filter(s => !['secret', 'admin_pass', 'tg_token'].includes(s.key));
+  data.teachers = data.teachers.map(({ pass_hash, ...t }) => t);
   send(res, 200, JSON.stringify(data), { 'content-disposition': `attachment; filename="prime-backup-${today()}.json"` });
 });
 
@@ -923,12 +950,17 @@ const server = http.createServer(async (req, res) => {
       if (!r.open) {
         ctx.user = readToken(cookies(req).pa_session);
         if (!ctx.user) throw httpErr(401, 'Tizimga kiring');
+        if (typeof ctx.user === 'object') {
+          ctx.teacher = ctx.user;
+          ctx.fn = TEACHER_HANDLERS[r.method + ' ' + r.pattern];
+          if (!ctx.fn) throw httpErr(403, "Bu bo'lim faqat administrator uchun");
+        }
         if (req.method !== 'GET') {
           const origin = req.headers.origin;
           if (origin && new URL(origin).host !== req.headers.host) throw httpErr(403, 'Ruxsat yo\'q');
         }
       }
-      return await r.fn(req, res, ctx);
+      return await (ctx.fn || r.fn)(req, res, ctx);
     }
     throw httpErr(404, 'Topilmadi');
   } catch (e) {
@@ -1022,4 +1054,192 @@ ASSETS['style.css'] += String.raw`
 .quick{background:linear-gradient(115deg,#4a0b16,#7a1426 60%,#a8243a);box-shadow:0 12px 24px rgba(90,15,28,.18)}
 input.in:focus,select.in:focus,textarea.in:focus{border-color:#b5475a;box-shadow:0 0 0 3px rgba(138,26,44,.12)}
 @media (max-width:820px){.bottom a.on{color:#8a1a2c}}
+`;
+
+
+// =====================================================================
+// O'qituvchi kabineti
+// O'qituvchi faqat o'ziga biriktirilgan guruhlarni ko'radi: davomat va
+// kim to'lagan / to'lamagan. Summalar, daromad va qarzdorlik ko'rinmaydi.
+// =====================================================================
+const dayShift = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+const TEACHER_PAST_DAYS = 7; // o'qituvchi necha kun orqaga davomat belgilay oladi
+const ownGroup = (ctx, gid) => !!q1('SELECT 1 FROM groups WHERE id=? AND teacher_id=? AND active=1', int(gid), ctx.teacher.id);
+const ownGroupRows = ctx => q(`SELECT g.id, g.name, g.days, g.time, g.active, c.name course_name,
+    (SELECT COUNT(*) FROM enrollments e JOIN students s ON s.id=e.student_id WHERE e.group_id=g.id AND e.active=1 AND s.active=1) students
+  FROM groups g LEFT JOIN courses c ON c.id=g.course_id WHERE g.teacher_id=? AND g.active=1 ORDER BY g.name`, ctx.teacher.id);
+const payStatus = r => (r.remaining === 0 ? 'paid' : r.paid > 0 ? 'partial' : 'unpaid');
+
+// admin: o'qituvchiga login/parol berish
+function setTeacherLogin(id, b) {
+  if (!('username' in b) && !('password' in b)) return;
+  const cur = q1('SELECT username, pass_hash FROM teachers WHERE id=?', id) || {};
+  const u = 'username' in b ? str(b.username, 50).toLowerCase() : (cur.username || '');
+  const p = str(b.password, 100);
+  if (!u) { run('UPDATE teachers SET username=NULL, pass_hash=NULL WHERE id=?', id); return; }
+  if (!/^[a-z0-9._-]{3,50}$/.test(u)) throw httpErr(400, "Login 3–50 ta lotin harfi, raqam yoki . _ - belgilaridan iborat bo'lsin");
+  if (u === String(getSetting('admin_user')).toLowerCase() || q1('SELECT id FROM teachers WHERE username=? AND id<>?', u, id)) throw httpErr(400, 'Bu login band, boshqasini tanlang');
+  if (p && p.length < 6) throw httpErr(400, "Parol kamida 6 ta belgidan iborat bo'lsin");
+  if (!p && !cur.pass_hash) throw httpErr(400, "O'qituvchi uchun parol kiriting");
+  if (p) run('UPDATE teachers SET username=?, pass_hash=? WHERE id=?', u, hashPass(p), id);
+  else run('UPDATE teachers SET username=? WHERE id=?', u, id);
+}
+function inTx(fn) { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } }
+{
+  const n = routes.length;
+  route('POST', '/api/teachers', async (req, res) => {
+    const b = await json(req);
+    send(res, 200, { id: inTx(() => { const id = crudCreate('teachers', b); setTeacherLogin(id, b); return id; }) });
+  });
+  route('PUT', '/api/teachers/:id', async (req, res, ctx) => {
+    const b = await json(req);
+    inTx(() => { crudUpdate('teachers', ctx.id, b); setTeacherLogin(ctx.id, b); });
+    send(res, 200, { ok: true });
+  });
+  routes.unshift(...routes.splice(n)); // umumiy CRUD yo'llaridan oldin tekshirilsin
+}
+
+// o'qituvchining o'z sahifalari
+route('GET', '/api/t/groups', (req, res, ctx) => {
+  if (!ctx.teacher) throw httpErr(403, "Faqat o'qituvchi uchun");
+  const wd = String(((localNow().getUTCDay() + 6) % 7) + 1);
+  const board = paymentBoard(thisMonth());
+  send(res, 200, ownGroupRows(ctx).map(g => ({
+    ...g,
+    today: g.days.split(',').includes(wd),
+    marked: q1('SELECT COUNT(DISTINCT student_id) c FROM attendance WHERE group_id=? AND date=?', g.id, today()).c,
+    unpaid: board.filter(r => r.group_id === g.id && r.remaining > 0).length,
+  })));
+});
+route('GET', '/api/t/payments', (req, res, ctx) => {
+  if (!ctx.teacher) throw httpErr(403, "Faqat o'qituvchi uchun");
+  const month = isMonth(ctx.query.get('month')) ? ctx.query.get('month') : thisMonth();
+  const groups = ownGroupRows(ctx).map(g => ({ id: g.id, name: g.name }));
+  const gid = int(ctx.query.get('group_id'));
+  const allowed = new Set(groups.map(g => g.id).filter(id => !gid || id === gid));
+  const order = { unpaid: 0, partial: 1, paid: 2 };
+  const rows = paymentBoard(month).filter(r => allowed.has(r.group_id))
+    .map(r => ({ student_id: r.student_id, student_name: r.student_name, group_id: r.group_id, group_name: r.group_name, status: payStatus(r) }))
+    .sort((a, b) => order[a.status] - order[b.status] || a.student_name.localeCompare(b.student_name));
+  send(res, 200, { month, groups, rows });
+});
+
+const routeFn = (method, pattern) => routes.find(r => r.method === method && r.pattern === pattern).fn;
+const TEACHER_HANDLERS = {
+  'GET /api/me': (req, res, ctx) => send(res, 200, {
+    role: 'teacher', user: ctx.teacher.name, teacher_name: ctx.teacher.name, center_name: getSetting('center_name'),
+    default_pass: false, today: today(), month: thisMonth(), min_date: dayShift(today(), -TEACHER_PAST_DAYS), branches: [],
+  }),
+  'GET /api/groups': (req, res, ctx) => send(res, 200, ownGroupRows(ctx)),
+  'GET /api/courses': (req, res) => send(res, 200, []),
+  'GET /api/teachers': (req, res) => send(res, 200, []),
+  'GET /api/branches': (req, res) => send(res, 200, []),
+  'GET /api/attendance': (req, res, ctx) => {
+    if (!ownGroup(ctx, ctx.query.get('group_id'))) throw httpErr(403, 'Bu guruh sizga biriktirilmagan');
+    return routeFn('GET', '/api/attendance')(req, res, ctx);
+  },
+  'POST /api/attendance': async (req, res, ctx) => {
+    const b = await json(req);
+    if (!ownGroup(ctx, b.group_id)) throw httpErr(403, 'Bu guruh sizga biriktirilmagan');
+    if (!isDate(b.date) || b.date > today() || b.date < dayShift(today(), -TEACHER_PAST_DAYS))
+      throw httpErr(400, `Davomatni faqat bugun va oxirgi ${TEACHER_PAST_DAYS} kun uchun belgilash mumkin`);
+    const ids = new Set(q('SELECT student_id FROM enrollments WHERE group_id=? AND active=1', int(b.group_id)).map(r => r.student_id));
+    if (Array.isArray(b.marks)) b.marks = b.marks.filter(m => ids.has(int(m.student_id)));
+    return routeFn('POST', '/api/attendance')(req, res, ctx);
+  },
+  'GET /api/t/groups': (req, res, ctx) => routeFn('GET', '/api/t/groups')(req, res, ctx),
+  'GET /api/t/payments': (req, res, ctx) => routeFn('GET', '/api/t/payments')(req, res, ctx),
+};
+
+// ---- frontend: o'qituvchi interfeysi (brauzerda ishlaydi, serverda chaqirilmaydi) ----
+function teacherUi() {
+  const ORIG_NAV = NAV.slice(), ORIG_PAGES = { ...PAGES };
+  const origBuildShell = buildShell, origSimpleForm = simpleForm;
+  const T_NAV = [['dashboard', 'Guruhlarim', 'group'], ['attendance', 'Davomat', 'check'], ['payments', "To'lov holati", 'pay']];
+  const TST = { paid: ["To'lagan ✓", 'b-ok'], partial: ['Qisman', 'b-warn'], unpaid: ["To'lamagan", 'b-bad'] };
+  const sm = n => icon(n).replace('<svg', '<svg style="width:16px;height:16px"');
+
+  const tGroups = async main => {
+    const gs = await api('/t/groups');
+    main.innerHTML = `<div class="top"><h1>Guruhlarim</h1></div>` + (gs.length ? `<div class="grid g2">${gs.map(g => `<div class="card">
+      <div class="row sp"><div class="b" style="font-size:16px">${esc(g.name)}</div><span class="badge b-info">${g.students} o'quvchi</span></div>
+      <div class="small muted mt">${[g.course_name && esc(g.course_name), g.days ? g.days.split(',').map(d => DAYS[d - 1]).join(', ') : '', g.time && esc(g.time)].filter(Boolean).join(' · ') || 'Dars kunlari belgilanmagan'}</div>
+      <div class="row wrap mt" style="gap:6px">${g.today ? `<span class="badge ${g.students && g.marked >= g.students ? 'b-ok' : 'b-warn'}">Bugun belgilandi: ${g.marked}/${g.students}</span>` : `<span class="badge b-mute">Bugun dars yo'q</span>`}
+        ${g.unpaid ? `<span class="badge b-bad">Bu oy to'lamagan: ${g.unpaid} ta</span>` : `<span class="badge b-ok">Bu oy hammasi to'lagan</span>`}</div>
+      <div class="row mt" style="gap:8px"><a class="btn p sm" href="#/attendance?group=${g.id}">${sm('check')} Davomat</a><a class="btn sm" href="#/payments?group=${g.id}">${sm('pay')} To'lov holati</a></div></div>`).join('')}</div>`
+      : `<div class="card empty">Sizga hali guruh biriktirilmagan. Administratorga murojaat qiling.</div>`);
+  };
+
+  const tAttendance = async main => {
+    const { groups } = await lists();
+    if (!groups.length) { main.innerHTML = `<div class="top"><h1>Davomat</h1></div><div class="card empty">Sizga hali guruh biriktirilmagan.</div>`; return; }
+    await ORIG_PAGES.attendance(main);
+    const d = $('#a-d', main); if (d) d.min = S.me.min_date;
+    const g = $('#a-g', main); const lab = g && g.closest('label') && g.closest('label').querySelector('span');
+    if (lab) lab.textContent = 'Guruh (faqat sizning guruhlaringiz)';
+  };
+
+  const tPayments = async main => {
+    const p = route().params;
+    let month = p.get('month') || S.me.month, gid = p.get('group') || '', filter = 'all', data = null;
+    main.innerHTML = `<div class="top"><h1>To'lov holati</h1></div>
+      <div class="card"><div class="row sp wrap"><div class="monthnav"><button class="btn sm" id="tpm">${sm('left')}</button><div class="m" id="tml"></div><button class="btn sm" id="tnm">${sm('right')}</button></div>
+        <select class="in" id="tpg" style="width:auto;max-width:220px"></select></div>
+        <div class="tabs mt" id="tpf">${[['all', 'Hammasi'], ['unpaid', "To'lamaganlar"], ['paid', "To'laganlar"]].map(([k, v]) => `<button data-f="${k}" class="${k === filter ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+      <div id="tpc" class="grid g2 mt"></div><div id="tpl" class="card mt"></div>
+      <div class="infobox mt small">Bu sahifada faqat to'lov holati ko'rinadi. Summalar va qarzdorlik miqdori ko'rsatilmaydi.</div>`;
+    const draw = () => {
+      const rows = data.rows.filter(r => filter === 'all' || (filter === 'paid' ? r.status === 'paid' : r.status !== 'paid'));
+      const paidN = data.rows.filter(r => r.status === 'paid').length;
+      $('#tpc').innerHTML = `<div class="card"><div class="small muted">To'lagan o'quvchilar</div><div class="b" style="color:var(--ok);font-size:22px">${paidN} ta</div></div>
+        <div class="card"><div class="small muted">To'lamagan / qisman</div><div class="b" style="color:var(--bad);font-size:22px">${data.rows.length - paidN} ta</div></div>`;
+      $('#tpl').innerHTML = rows.length ? `<div class="list">${rows.map(r => `<div class="item"><div class="av">${esc(initials(r.student_name))}</div>
+        <div class="grow"><div class="b">${esc(r.student_name)}</div><div class="small muted">${esc(r.group_name)} · ${monthName(data.month)}</div></div>
+        <span class="badge ${TST[r.status][1]}">${TST[r.status][0]}</span></div>`).join('')}</div>` : `<div class="empty">Ro'yxat bo'sh</div>`;
+      $$('#tpf button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+    };
+    const load = async () => {
+      $('#tml').textContent = monthName(month);
+      $('#tpl').innerHTML = '<div class="empty">Yuklanmoqda…</div>';
+      data = await api(`/t/payments?month=${month}&group_id=${gid}`);
+      $('#tpg').innerHTML = opt(data.groups, gid, 'Barcha guruhlarim');
+      draw();
+    };
+    $('#tpm').onclick = () => { month = addMonths(month, -1); guard(load); };
+    $('#tnm').onclick = () => { month = addMonths(month, 1); guard(load); };
+    $('#tpg').onchange = e => { gid = e.target.value; guard(load); };
+    $$('#tpf button').forEach(b => b.onclick = () => { filter = b.dataset.f; draw(); });
+    await load();
+  };
+
+  buildShell = function () {
+    const teacher = !!(S.me && S.me.role === 'teacher');
+    NAV.splice(0, NAV.length, ...(teacher ? T_NAV : ORIG_NAV));
+    for (const k of Object.keys(PAGES)) delete PAGES[k];
+    Object.assign(PAGES, teacher ? { dashboard: tGroups, attendance: tAttendance, payments: tPayments } : ORIG_PAGES);
+    const shell = origBuildShell();
+    if (teacher) $('.side .brand').insertAdjacentHTML('afterend', `<div class="tcard"><span>O'qituvchi</span><b>${esc(S.me.teacher_name)}</b></div>`);
+    return shell;
+  };
+  // rol almashganda sahifa toza yuklansin
+  logout = async function () { await post('/logout').catch(() => { }); location.hash = ''; location.reload(); };
+
+  // admin: o'qituvchi formasida login va parol
+  SIMPLE.teachers.fields.push(['username', "Login (o'qituvchi kabineti uchun)", 'text'], ['password', "Parol (o'zgartirmasangiz bo'sh qoldiring)", 'password']);
+  SIMPLE.teachers.sub = t => `${esc(t.phone || '')} · ${t.groups} guruh · ${t.has_login ? 'Login: ' + esc(t.username) : "Login yo'q"}`;
+  simpleForm = function (type, item) {
+    const r = origSimpleForm(type, item);
+    if (type === 'teachers') {
+      const pw = $('#smf input[name=password]'); if (pw) pw.setAttribute('autocomplete', 'new-password');
+      const un = $('#smf input[name=username]');
+      if (un) { un.setAttribute('autocomplete', 'off'); un.closest('label').insertAdjacentHTML('beforebegin', `<div class="infobox small" style="margin-bottom:12px">O'qituvchi faqat o'ziga biriktirilgan guruhlarni ko'radi: davomat va kim to'lagan / to'lamaganini. Summalar va qarzdorlik ko'rinmaydi. Loginni o'chirsangiz, kirish yopiladi.</div>`); }
+    }
+    return r;
+  };
+}
+ASSETS['app.js'] += `\n;(${teacherUi.toString()})();\n`;
+ASSETS['style.css'] += String.raw`
+.side .tcard{margin:2px 6px 14px;padding:10px 12px;border-radius:12px;background:rgba(255,230,170,.08);border:1px solid rgba(232,196,110,.25);color:#f2dfc0;font-size:12px}
+.side .tcard span{display:block;opacity:.75}
+.side .tcard b{display:block;color:#f3d58a;font-size:14px;margin-top:2px}
 `;
