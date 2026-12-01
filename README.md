@@ -68,3 +68,16 @@ PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo akse
 - Parol o'zgartirilsa, o'qituvchining eski sessiyasi avtomatik yopiladi.
 - Mavjud baza avtomatik yangilanadi (`teachers` jadvaliga `username`, `pass_hash` ustunlari qo'shiladi), eski ma'lumotlar saqlanadi.
 - Login urinishlari endi IP bilan birga login bo'yicha ham cheklanadi.
+
+### Telefon ilovasi (Android va iPhone)
+
+Sayt endi telefonga ilova sifatida o'rnatiladi (PWA). App Store yoki Google Play kerak emas.
+
+- **Android (Chrome):** saytga kirilganda pastda "PrimeAcademy ilovasi — O'rnatish" oynasi chiqadi. "O'rnatish" bosilsa, telefon tasdiq so'raydi va ikonka ekranga qo'shiladi.
+- **iPhone/iPad (Safari):** Apple o'rnatish tugmasiga ruxsat bermaydi, shuning uchun 3 qadamli yo'riqnoma chiqadi: Ulashish → Ekranga qo'shish → Qo'shish.
+- "Keyinroq" yoki ✕ bosilsa, taklif 7 kun chiqmaydi. Ilova ichidan ochilganda umuman chiqmaydi.
+- O'rnatilgan ilova brauzer satrisiz, to'liq ekranda ochiladi. Ikonka — bordo fondagi PrimeAcademy gerbi.
+- Internet yo'q bo'lsa, yuqorida qizil ogohlantirish chiqadi. Ma'lumotlar hech qachon keshlanmaydi, har doim serverdan olinadi.
+- Kod yangilanganda (Railway deploy) ilova keyingi ochilishda yangi versiyani o'zi oladi.
+
+**Muhim:** o'rnatish faqat **HTTPS** manzilda ishlaydi. Railway manzili (`https://...up.railway.app`) bunga mos.
