@@ -74,10 +74,30 @@ PrimeAcademy Pro Design: to'q ko'k navigatsiya paneli, och fon, ko'k-indigo akse
 Sayt endi telefonga ilova sifatida o'rnatiladi (PWA). App Store yoki Google Play kerak emas.
 
 - **Android (Chrome):** saytga kirilganda pastda "PrimeAcademy ilovasi — O'rnatish" oynasi chiqadi. "O'rnatish" bosilsa, telefon tasdiq so'raydi va ikonka ekranga qo'shiladi.
-- **iPhone/iPad (Safari):** Apple o'rnatish tugmasiga ruxsat bermaydi, shuning uchun 3 qadamli yo'riqnoma chiqadi: Ulashish → Ekranga qo'shish → Qo'shish.
+- **iPhone/iPad (Safari):** Apple o'rnatish tugmasiga ruxsat bermaydi, shuning uchun yo'riqnoma chiqadi:
+  - iOS 26 va yangi: **⋯ (uch nuqta) → Ulashish → pastga suring → Ekranga qo'shish → Qo'shish**;
+  - eski iOS: **Ulashish → pastga suring → Ekranga qo'shish → Qo'shish**;
+  - Telegram, Instagram ichida yoki iPhone'dagi Chrome'da ochilsa — "Safari'da oching" degan ogohlantirish va "Havolani nusxalash" tugmasi chiqadi.
+- Yo'riqnomani yopib qo'ygan foydalanuvchiga `https://SAYT/#install` havolasini yuborsangiz, u qayta chiqadi.
 - "Keyinroq" yoki ✕ bosilsa, taklif 7 kun chiqmaydi. Ilova ichidan ochilganda umuman chiqmaydi.
 - O'rnatilgan ilova brauzer satrisiz, to'liq ekranda ochiladi. Ikonka — bordo fondagi PrimeAcademy gerbi.
 - Internet yo'q bo'lsa, yuqorida qizil ogohlantirish chiqadi. Ma'lumotlar hech qachon keshlanmaydi, har doim serverdan olinadi.
 - Kod yangilanganda (Railway deploy) ilova keyingi ochilishda yangi versiyani o'zi oladi.
 
 **Muhim:** o'rnatish faqat **HTTPS** manzilda ishlaydi. Railway manzili (`https://...up.railway.app`) bunga mos.
+
+### SMS xabarnoma (Eskiz.uz) va o'qituvchi o'quvchi qo'shishi
+
+**Sozlash (admin → Sozlamalar → "SMS xabarnoma"):**
+1. eskiz.uz'da hisob oching va balansni to'ldiring.
+2. Eskiz email va parolini kiriting, "Saqlash" ni bosing — yuqorida "Ulangan · balans" chiqadi.
+3. Ikkala shablonni (admin va o'qituvchi) my.eskiz.uz → "SMS shablonlar" bo'limida moderatsiyaga yuboring. Eskiz faqat tasdiqlangan matnni yuboradi. Test rejimida faqat "Bu Eskiz dan test" matni ketadi ("Test SMS yuborish" tugmasi shuni yuboradi).
+4. Shablon o'zgaruvchilari: `{ism}` — o'quvchi ismi, `{oy}` — oy(lar), `{summa}` — qarz summasi (faqat admin shablonida), `{markaz}` — markaz nomi.
+
+**Kim nima qila oladi:**
+- **Admin:** Qarzdorlar oynasida "SMS yuborish" — barcha qarzdorlarning ota-onasiga, qarz summasi bilan. "SMS tarixi" — oxirgi 100 ta SMS.
+- **O'qituvchi:** "To'lov holati" sahifasida o'z guruhidagi to'lamagan/qisman to'laganlarni belgilab SMS yuboradi (summasiz shablon). Kunlik limit Sozlamalarda (standart 30 ta).
+- **O'qituvchi:** "Guruhlarim" sahifasida o'z guruhiga o'quvchi qo'shadi, "O'quvchilar" tugmasi orqali ism, telefon, ota-ona va izohni tahrirlaydi. Chegirma, to'lov va o'chirishni faqat admin qiladi. O'qituvchi qo'shgan o'quvchi admin ro'yxatida "O'qituvchi qo'shgan" belgisi bilan ko'rinadi.
+- Ikkala ruxsatni admin Sozlamalarda o'chirib qo'yishi mumkin.
+
+**Himoya:** bitta o'quvchiga kuniga faqat 1 ta SMS ketadi (admin yoki o'qituvchidan qat'i nazar). SMS ota-ona telefoniga, u bo'lmasa o'quvchi telefoniga yuboriladi. Eskiz paroli va tokeni zaxira nusxaga tushmaydi.
