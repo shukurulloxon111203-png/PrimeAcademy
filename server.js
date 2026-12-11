@@ -1397,7 +1397,7 @@ route('GET', '/api/sms/log', (req, res) => send(res, 200, q(`SELECT l.created_at
 const smsTeacherInfo = ctx => {
   const configured = smsConfigured(), limit = int(smsGet('sms_teacher_limit'), 30);
   return {
-    enabled: configured && smsGet('sms_teacher_send') === '1' && limit > 0, configured, limit,
+    enabled: configured && smsGet('sms_teacher_send') === '1' && limit > 0, configured, limit, allowed: smsGet('sms_teacher_send') === '1' && limit > 0,
     used: q1("SELECT COUNT(*) c FROM sms_log WHERE day=? AND sender=? AND status='sent'", today(), 'teacher:' + ctx.teacher.id).c,
     template: smsGet('sms_tpl_teacher'), markaz: getSetting('center_name') || 'PrimeAcademy',
   };
@@ -1548,7 +1548,8 @@ function smsUi() {
     $$('a[href^="#/attendance?group="]', main).forEach(a => {
       const gid = +a.getAttribute('href').split('=')[1];
       const card = a.closest('.card'); const gname = card ? $('.b', card).textContent : '';
-      a.parentElement.insertAdjacentHTML('beforeend', `<button class="btn sm" data-sl="${gid}">${sm('users')} O'quvchilar</button>`);
+      if (a.parentElement) a.parentElement.style.flexWrap = 'wrap';
+      a.parentElement.insertAdjacentHTML('beforeend', `<button class="btn sm" data-sl="${gid}">${sm('users')} O'quvchilar</button><a class="btn sm" href="#/payments?group=${gid}&f=unpaid">✉️ Qarzdorlarga SMS</a>`);
       $(`[data-sl="${gid}"]`, main).onclick = () => guard(() => tGroupStudents(gid, gname));
     });
   };
@@ -1558,7 +1559,7 @@ function smsUi() {
   const UZM = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
   const tPayments = async main => {
     const p = route().params;
-    let month = p.get('month') || S.me.month, gid = p.get('group') || '', filter = 'all', data = null;
+    let month = p.get('month') || S.me.month, gid = p.get('group') || '', filter = ['all', 'unpaid', 'paid'].includes(p.get('f')) ? p.get('f') : 'all', data = null;
     const sel = new Set();
     main.innerHTML = `<div class="top"><h1>To'lov holati</h1></div>
       <div class="card"><div class="row sp wrap"><div class="monthnav"><button class="btn sm" id="tpm">${sm('left')}</button><div class="m" id="tml"></div><button class="btn sm" id="tnm">${sm('right')}</button></div>
@@ -1567,14 +1568,20 @@ function smsUi() {
       <div id="tpc" class="grid g2 mt"></div><div id="tpl" class="card mt"></div>
       <div class="infobox mt small">Bu sahifada faqat to'lov holati ko'rinadi. Summalar va qarzdorlik miqdori ko'rsatilmaydi.</div>
       <div id="tpbar"></div>`;
-    const canPick = r => data.sms.enabled && r.status !== 'paid' && r.has_phone && !r.sms_today && data.month <= S.me.month;
+    const canPick = r => r.status !== 'paid' && r.has_phone && !r.sms_today && data.month <= S.me.month;
+    const why = () => !data.sms.configured ? "SMS hali ulanmagan: administrator Sozlamalar → SMS xabarnoma bo'limida Eskiz'ni ulashi kerak" : !data.sms.allowed ? "Administrator o'qituvchilarga SMS yuborishni o'chirib qo'ygan" : '';
     const bar = () => {
       const el = $('#tpbar');
-      if (!data.sms.enabled || data.month > S.me.month || !data.rows.some(canPick)) { el.innerHTML = ''; return; }
-      const left = Math.max(0, data.sms.limit - data.sms.used);
-      el.innerHTML = `<div class="card sms-bar"><div class="grow"><div class="b">${sel.size} ta o'quvchi tanlandi</div>
-        <div class="small muted">Ota-onasiga SMS boradi · bugun qolgan limit: ${left} ta</div></div>
-        <button class="btn p" id="tps" ${sel.size && left ? '' : 'disabled'}>✉️ SMS yuborish (${sel.size})</button></div>`;
+      const unpaid = data.rows.filter(r => r.status !== 'paid');
+      if (data.month > S.me.month || !unpaid.length) { el.innerHTML = ''; return; }
+      if (!data.rows.some(canPick)) {
+        el.innerHTML = `<div class="card sms-bar"><div class="grow"><div class="b">✉️ Qarzdorlarga SMS</div><div class="small muted">Barcha to'lamaganlarga bugun SMS yuborilgan yoki ularning telefon raqami kiritilmagan.</div></div></div>`;
+        return;
+      }
+      const left = Math.max(0, data.sms.limit - data.sms.used), reason = why();
+      el.innerHTML = `<div class="card sms-bar"><div class="grow"><div class="b">✉️ ${sel.size} ta to'lamagan o'quvchi tanlandi</div>
+        <div class="small ${reason ? '' : 'muted'}" style="${reason ? 'color:var(--bad)' : ''}">${reason ? esc(reason) : `Oylik to'lov qilinmagani haqida ota-onasiga SMS boradi · bugun qolgan limit: ${left} ta`}</div></div>
+        <button class="btn p" id="tps" ${sel.size && left && !reason ? '' : 'disabled'}>✉️ SMS yuborish (${sel.size})</button></div>`;
       $('#tps').onclick = confirmSend;
     };
     const draw = () => {
@@ -1586,7 +1593,7 @@ function smsUi() {
       $('#tpl').innerHTML = rows.length ? `<div class="list">${rows.map(r => {
         const pick = canPick(r) && !seen.has(r.student_id); seen.add(r.student_id);
         const note = r.status === 'paid' ? '' : r.sms_today ? ' · <span class="badge b-info">Bugun SMS yuborilgan</span>' : !r.has_phone ? " · <span class=\"muted\">telefon yo'q</span>" : r.phone_mask ? ` · 📱 ${esc(r.phone_mask)}` : '';
-        return `<div class="item">${data.sms.enabled ? (pick ? `<input type="checkbox" class="sms-ck" data-s="${r.student_id}" ${sel.has(r.student_id) ? 'checked' : ''}>` : '<span class="sms-sp"></span>') : ''}
+        return `<div class="item">${pick ? `<input type="checkbox" class="sms-ck" data-s="${r.student_id}" ${sel.has(r.student_id) ? 'checked' : ''}>` : '<span class="sms-sp"></span>'}
           <div class="av">${esc(initials(r.student_name))}</div><div class="grow"><div class="b">${esc(r.student_name)}</div>
           <div class="small muted">${esc(r.group_name)} · ${monthName(data.month)}${note}</div></div>
           <span class="badge ${TST[r.status][1]}">${TST[r.status][0]}</span></div>`;

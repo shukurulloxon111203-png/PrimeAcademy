@@ -97,6 +97,7 @@ Sayt endi telefonga ilova sifatida o'rnatiladi (PWA). App Store yoki Google Play
 **Kim nima qila oladi:**
 - **Admin:** Qarzdorlar oynasida "SMS yuborish" — barcha qarzdorlarning ota-onasiga, qarz summasi bilan. "SMS tarixi" — oxirgi 100 ta SMS.
 - **O'qituvchi:** "To'lov holati" sahifasida o'z guruhidagi to'lamagan/qisman to'laganlarni belgilab SMS yuboradi (summasiz shablon). Kunlik limit Sozlamalarda (standart 30 ta).
+  "Guruhlarim" kartasidagi **✉️ Qarzdorlarga SMS** tugmasi shu guruhning to'lamaganlarini darhol ochadi. SMS ulanmagan bo'lsa ham bu bo'lim ko'rinadi va sababi yoziladi.
 - **O'qituvchi:** "Guruhlarim" sahifasida o'z guruhiga o'quvchi qo'shadi, "O'quvchilar" tugmasi orqali ism, telefon, ota-ona va izohni tahrirlaydi. Chegirma, to'lov va o'chirishni faqat admin qiladi. O'qituvchi qo'shgan o'quvchi admin ro'yxatida "O'qituvchi qo'shgan" belgisi bilan ko'rinadi.
 - Ikkala ruxsatni admin Sozlamalarda o'chirib qo'yishi mumkin.
 
